@@ -7,6 +7,9 @@ import MathOptInterface as MOI
 
 const REPOSITORY_ROOT = dirname(@__DIR__)
 
+# Render notebook plots without a display server in automated checks.
+ENV["GKSwstype"] = "100"
+
 module AssignmentWorkspace
 include(joinpath(@__DIR__, "..", "scripts", "start_assignment.jl"))
 end
@@ -88,6 +91,86 @@ module HomeworkSeven end
 module HomeworkEight end
 
 module HomeworkNine end
+
+module HomeworkTen end
+
+struct HomeworkTenPlotDisplay <: AbstractDisplay
+    images::Vector{Vector{UInt8}}
+end
+
+Base.displayable(::HomeworkTenPlotDisplay, ::MIME"image/png") = true
+
+function Base.display(display::HomeworkTenPlotDisplay, mime::MIME"image/png", plot)
+    push!(display.images, repr(mime, plot))
+    return nothing
+end
+
+function check_homework_ten_starter(example)
+    @test length(example.N) == length(example.mu) == length(example.sigma) == 6
+    @test size(example.Sigma) == (6, 6)
+    @test example.issymmetric(example.Sigma) && example.isposdef(example.Sigma)
+    @test example.diag(example.Sigma) ≈ example.sigma .^ 2
+    @test all(isfinite, example.mu) && all(example.sigma .> 0)
+    @test 0 < example.cap <= 1 && length(example.N) * example.cap >= 1
+
+    @test example.state_times == 0:example.T
+    @test example.control_times == 0:(example.T - 1)
+    @test size(example.way_xy) == (length(example.dims), length(example.way_times))
+    @test all(t -> t in example.state_times, example.way_times)
+    @test length(example.x_start) == length(example.x_finish) == length(example.dims)
+    @test example.umax > 0 && all(example.etas .> 0)
+    # Exercise the plotting helper with synthetic arrays, without solving the homework.
+    X = zeros(length(example.dims), length(example.state_times))
+    U = zeros(length(example.dims), length(example.control_times))
+    X[:, 1] = example.x_start
+    X[:, end] = example.x_finish
+    display = HomeworkTenPlotDisplay(Vector{UInt8}[])
+    pushdisplay(display)
+    try
+        @test isnothing(example.plot_pod(X, U; label = "Plot helper check"))
+    finally
+        popdisplay(display)
+    end
+    @test length(display.images) == 1
+    @test all(bytes -> length(bytes) > 8 &&
+              bytes[1:8] == UInt8[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+              display.images)
+
+    @test length(example.f) == length(example.I) == 2
+    @test length(example.p) == length(example.J) == 3
+    @test length(example.prob) == length(example.S) == 5
+    @test size(example.a) == size(example.b) == size(example.c) == (2, 3)
+    @test size(example.h) == (2, 3, 3)
+    @test size(example.demand) == (3, 5)
+    @test sum(example.prob) ≈ 1
+    @test all(example.prob .> 0) && all(example.demand .>= 0)
+    @test all(data -> all(data .> 0),
+              (example.f, example.a, example.b, example.c, example.h, example.p))
+    @test example.M isa Integer && example.M >= 0
+end
+
+@testset "Homework 10 starter notebook and student copy" begin
+    source = joinpath(REPOSITORY_ROOT, "assignments", "hw10")
+    mktempdir() do repository
+        mkpath(joinpath(repository, "assignments"))
+        cp(source, joinpath(repository, "assignments", "hw10"))
+        @test "hw10" in AssignmentWorkspace.available_assignments(repository)
+        destination = AssignmentWorkspace.start_assignment(repository, "hw10")
+        notebook = joinpath(destination, "hw10.ipynb")
+        for file in ("hw10.ipynb", "README.md", "README.html")
+            @test read(joinpath(destination, file)) == read(joinpath(source, file))
+        end
+        # The copied starter must work both beside the notebook and from the root.
+        for directory in (destination, repository)
+            cd(directory) do
+                execute_code_cells(HomeworkTen, notebook; cell_filename = "In[1]")
+            end
+            Base.invokelatest(check_homework_ten_starter, HomeworkTen)
+        end
+        @test_throws ErrorException AssignmentWorkspace.start_assignment(repository, "hw10")
+        @test read(notebook) == read(joinpath(source, "hw10.ipynb"))
+    end
+end
 
 function check_homework_nine_starter(example)
     @test length(example.I) == 4

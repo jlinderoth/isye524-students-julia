@@ -238,6 +238,9 @@ Available assignment templates are:
 - [HW09: Quadratic assignment, IP algorithms, and least squares](assignments/hw09/README.md),
   with all numerical data and an LP-solving helper included in the notebook.
   Enter `hw09` in the assignment-copy task.
+- [HW10: Tradeoffs, regularization, and uncertainty](assignments/hw10/README.md),
+  with all numerical data and plotting helpers included in the notebook.
+  Enter `hw10` in the assignment-copy task.
 
 See [Assignments and PDF Submission](docs/canvas-assignment-workflow.md) for the
 complete recurring workflow. See

@@ -1,4 +1,6 @@
-# Diet example data
+# Shared Example Data
+
+## Diet Examples
 
 Use these files with
 [04-McDonaldsDiet-CSV.ipynb](../notebooks/04-McDonaldsDiet-CSV.ipynb).
@@ -47,3 +49,20 @@ after regenerating it:
 ```text
 julia --startup-file=no --project=. test/example_notebooks.jl
 ```
+
+## Portfolio Example
+
+[29-Portfolio-Plots.ipynb](../notebooks/29-Portfolio-Plots.ipynb) uses these
+two files, copied unchanged from `isye524-julia/notebooks/`:
+
+- `folio_mean.csv`: 225 rows and one column of mean asset returns.
+- `folio_cov.csv`: a 225-by-225 covariance matrix in the same asset order.
+
+Neither CSV has a header. Returns in the files are fractions; the notebook
+multiplies means by 100 and covariances by 10,000 to work in percentage returns
+and squared percentage units. The resulting plots show expected return and
+standard deviation in percent. All moments refer to the same observation horizon.
+
+The notebook locates `data/` through the active course project, so it works
+with either the repository root or `notebooks/` as the working directory.
+Keep both CSVs in this folder and select the course Julia environment.

@@ -166,6 +166,19 @@ tracking global bounds and pruning by integrality, bound, and infeasibility.
 [notebooks/24-RegressionPlots.ipynb](notebooks/24-RegressionPlots.ipynb) fits a
 degree-four polynomial using squared, absolute, and maximum residual losses,
 then compares how the fits respond to an outlier.
+[notebooks/25-Regularization-Plots.ipynb](notebooks/25-Regularization-Plots.ipynb)
+compares ridge and lasso penalties, coefficient paths, an equivalent coefficient
+budget, and validation-based selection of a penalty weight.
+[notebooks/26-Podracing-Plots.ipynb](notebooks/26-Podracing-Plots.ipynb) minimizes
+squared thrust while hitting checkpoints at specified times.
+[notebooks/27-Tradeoff-Podracing-Plots.ipynb](notebooks/27-Tradeoff-Podracing-Plots.ipynb)
+balances squared thrust against squared waypoint error and plots the tradeoff.
+[notebooks/28-Tradeoff-Podracing-Constraint-Plots.ipynb](notebooks/28-Tradeoff-Podracing-Constraint-Plots.ipynb)
+instead enforces waypoint tolerance boxes and shows how minimum effort changes
+with the allowed box size.
+[notebooks/29-Portfolio-Plots.ipynb](notebooks/29-Portfolio-Plots.ipynb) explores
+diversification, portfolio allocations, and the mean–variance efficient frontier
+using the two portfolio CSV files included in `data/`.
 All class examples use packages included in the course environment. UFL also
 requires a Gurobi license; its opening section explains academic license setup.
 

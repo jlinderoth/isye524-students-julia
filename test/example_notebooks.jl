@@ -855,3 +855,155 @@ module HouseExample end
         @test filesize(output) > 0
     end
 end
+
+module RegularizationExample end
+module PodracingExample end
+module PodracingTradeoffExample end
+module PodracingConstraintExample end
+module PortfolioExample end
+
+@testset "Regularization class example" begin
+    example = execute_code_cells(RegularizationExample,
+        joinpath(REPOSITORY_ROOT, "notebooks", "25-Regularization-Plots.ipynb"))
+    A, target = example.B[example.train, :], example.y[example.train]
+    @test isempty(intersect(example.train, example.validation))
+    @test sort([example.train; example.validation]) == collect(1:16)
+    @test A[:, 1] == ones(length(example.train))
+    @test vec(sum(A[:, 2:end]; dims=1)) ≈ zeros(6) atol=1e-12
+    @test vec(sum(abs2, A[:, 2:end]; dims=1)) ≈ fill(length(example.train), 6)
+
+    # Independent ridge normal equations; the intercept is unpenalized.
+    penalty = Diagonal([0.0; ones(6)])
+    for k in (20, length(example.λ_values))
+        λ = example.λ_values[k]
+        reference = (A' * A + λ * penalty) \ (A' * target)
+        @test example.ridge_path[:, k] ≈ reference atol=1e-5
+    end
+    # Lasso first-order optimality, including the zero-coefficient subgradient.
+    k = example.k_budget
+    u, λ = example.lasso_path[:, k], example.λ_values[k]
+    gradient = 2 * A' * (A * u - target)
+    @test abs(gradient[1]) <= 1e-5
+    for j in 2:length(u)
+        if abs(u[j]) > 1e-6
+            @test gradient[j] ≈ -λ * sign(u[j]) atol=1e-5
+        else
+            @test abs(gradient[j]) <= λ + 1e-5
+        end
+    end
+    @test all(diff(example.training_loss) .>= -1e-5)
+    @test all(diff(example.coefficient_size) .<= 1e-5)
+    @test termination_status(example.budget_model) == MOI.OPTIMAL
+    @test sum(abs, value.(example.u_budget)[2:end]) <= example.τ + 1e-6
+    @test objective_value(example.budget_model) ≈ example.training_loss[k] atol=1e-4
+    @test example.validation_mse ≈ [
+        sum(abs2, example.B[example.validation, :] * example.ridge_path[:, k] -
+            example.y[example.validation]) / length(example.validation)
+        for k in eachindex(example.λ_values)
+    ]
+    @test example.validation_mse[example.chosen] == minimum(example.validation_mse)
+end
+
+@testset "Podracing class examples" begin
+    hard = execute_code_cells(PodracingExample,
+        joinpath(REPOSITORY_ROOT, "notebooks", "26-Podracing-Plots.ipynb"))
+    @test termination_status(hard.m) == MOI.OPTIMAL
+    x, v, u = value.(hard.x), value.(hard.v), value.(hard.u)
+    @test size(u) == (2, 59)
+    @test x[:, 1] ≈ [1, 1]
+    @test v[:, 1] ≈ zeros(2) atol=1e-8
+    @test x[:, 2:end] ≈ x[:, 1:end-1] + v[:, 1:end-1] atol=1e-8
+    @test v[:, 2:end] ≈ v[:, 1:end-1] + u atol=1e-8
+    @test x[:, hard.T] ≈ hard.way_xy atol=1e-8
+
+    # Eliminate the position/velocity dynamics to solve for controls directly.
+    H = [max(t - s - 1, 0.0) for t in 1:60, s in 1:59]
+    C = H[hard.T[2:end], :]
+    displacement = transpose(hard.way_xy[:, 2:end] .- [1, 1])
+    reference_u = C' * ((C * C') \ displacement)
+    @test hard.y1 ≈ sum(abs2, reference_u) atol=1e-6
+    @test u[:, end] ≈ zeros(2) atol=1e-7
+
+    soft = execute_code_cells(PodracingTradeoffExample,
+        joinpath(REPOSITORY_ROOT, "notebooks", "27-Tradeoff-Podracing-Plots.ipynb"))
+    @test all(diff(soft.y1) .>= -1e-6)
+    @test all(diff(soft.y2) .<= 1e-6)
+    for λ in (1e-5, 0.01, 10.0)
+        effort, error, trajectory = soft.solveOpt(λ)
+        reference_u = C' * ((I / λ + C * C') \ displacement)
+        reference_error = sum(abs2, C * reference_u - displacement)
+        @test effort + λ * error ≈ sum(abs2, reference_u) + λ * reference_error atol=1e-6
+        @test error ≈ sum(abs2, trajectory[:, soft.T] - soft.way_xy) atol=1e-8
+        @test trajectory[:, 1:2] ≈ ones(2, 2) atol=1e-8
+    end
+
+    box = execute_code_cells(PodracingConstraintExample,
+        joinpath(REPOSITORY_ROOT, "notebooks", "28-Tradeoff-Podracing-Constraint-Plots.ipynb"))
+    @test all(diff(box.y1) .<= 1e-6)
+    @test first(box.y1) ≈ hard.y1 atol=1e-6
+    for β in (0.0, 0.6, 2.0, 10.0)
+        effort, tolerance, trajectory = box.solveOpt(β)
+        @test tolerance == β
+        @test maximum(abs, trajectory[:, box.T] - box.way_xy) <= β / 2 + 1e-7
+        # Second differences recover thrust except the unused final increment.
+        @test effort ≈ sum(abs2, diff(diff(trajectory; dims=2); dims=2)) atol=1e-6
+        @test trajectory[:, 1:2] ≈ ones(2, 2) atol=1e-8
+        β == 10.0 && @test effort ≈ 0.0 atol=1e-6
+    end
+end
+
+@testset "Portfolio class example" begin
+    path = joinpath(REPOSITORY_ROOT, "notebooks", "29-Portfolio-Plots.ipynb")
+    example = execute_code_cells(PortfolioExample, path)
+    @test example.n == 225
+    @test size(example.Σ) == (225, 225)
+    @test issymmetric(example.Σ)
+    @test eigmin(Symmetric(example.Σ)) >= -1e-8
+    # Check data lookup from both common notebook working directories.
+    setup = join(JSON.parsefile(path)["cells"][2]["source"])
+    for directory in (REPOSITORY_ROOT, joinpath(REPOSITORY_ROOT, "notebooks"))
+        cd(directory) do
+            Base.include_string(PortfolioExample, setup, path)
+        end
+        @test example.mean_path == joinpath(REPOSITORY_ROOT, "data", "folio_mean.csv")
+        @test example.covariance_path == joinpath(REPOSITORY_ROOT, "data", "folio_cov.csv")
+    end
+    for solution in [example.weighted; example.minimum_risk; example.frontier]
+        @test sum(solution.weights) ≈ 1.0 atol=1e-6
+        @test minimum(solution.weights) >= -1e-7
+        @test maximum(solution.weights) <= 1.0 + 1e-7
+        @test solution.reward ≈ dot(example.α, solution.weights) atol=1e-7
+        @test solution.variance ≈ dot(solution.weights, example.Σ * solution.weights) atol=1e-7
+    end
+    @test all(s.reward >= target - 1e-6 for (s, target) in zip(example.frontier, example.targets))
+    @test all(diff([s.variance for s in example.frontier]) .>= -1e-6)
+    @test example.weighted[1].variance <= example.weighted[2].variance + 1e-6
+    @test example.weighted[1].reward <= example.weighted[2].reward + 1e-6
+    @test last(example.frontier).reward ≈ maximum(example.α) atol=1e-6
+    # Each weighted solution also minimizes variance at its attained return.
+    for solution in example.weighted
+        constrained = example.portfolio(; target=solution.reward)
+        @test constrained.variance ≈ solution.variance atol=1e-5
+    end
+    capped = example.portfolio(; cap=0.05)
+    @test maximum(capped.weights) <= 0.05 + 1e-7
+    @test capped.variance >= example.minimum_risk.variance - 1e-6
+end
+
+@testset "New convex example plots render" begin
+    mktempdir() do directory
+        for (example, names) in (
+            (RegularizationExample, (:regularization_plot, :tradeoff_plot, :validation_plot)),
+            (PodracingExample, (:trajectory_plot,)),
+            (PodracingTradeoffExample, (:trajectory_plot, :tradeoff_plot)),
+            (PodracingConstraintExample, (:trajectory_plot, :tradeoff_plot)),
+            (PortfolioExample, (:diversification_plot, :allocation_plot, :frontier_plot)),
+        )
+            for name in names
+                output = joinpath(directory, "$(nameof(example))-$(name).png")
+                example.savefig(getproperty(example, name), output)
+                @test filesize(output) > 0
+            end
+        end
+    end
+end

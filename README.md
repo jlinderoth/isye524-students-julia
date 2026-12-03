@@ -179,6 +179,14 @@ with the allowed box size.
 [notebooks/29-Portfolio-Plots.ipynb](notebooks/29-Portfolio-Plots.ipynb) explores
 diversification, portfolio allocations, and the mean–variance efficient frontier
 using the two portfolio CSV files included in `data/`.
+[notebooks/30-Stochastic-Newsvendor.ipynb](notebooks/30-Stochastic-Newsvendor.ipynb)
+chooses one newspaper order before demand is known and compares expected profit
+under mean-demand, stochastic, and perfect-information decisions.
+[notebooks/31-Stochastic-Facility-Location.ipynb](notebooks/31-Stochastic-Facility-Location.ipynb)
+chooses facility openings before travel conditions are known, allows customer
+assignments to adapt, and compares the same three decision benchmarks for cost.
+Both stochastic examples explain the value of the stochastic solution (VSS)
+and the expected value of perfect information (EVPI), with all data included.
 All class examples use packages included in the course environment. UFL also
 requires a Gurobi license; its opening section explains academic license setup.
 

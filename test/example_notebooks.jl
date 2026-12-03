@@ -1007,3 +1007,81 @@ end
         end
     end
 end
+
+module StochasticNewsvendorExample end
+module StochasticFacilityLocationExample end
+
+@testset "Stochastic newsvendor class example" begin
+    example = execute_code_cells(StochasticNewsvendorExample,
+        joinpath(REPOSITORY_ROOT, "notebooks", "30-Stochastic-Newsvendor.ipynb"))
+    @test termination_status(example.model) == MOI.OPTIMAL
+    @test sum(example.p) ≈ 1.0
+    @test example.mean_order ≈ 100.0
+    @test example.mean_plan_profit ≈ [131.0, 170.0, 170.0]
+    @test example.order ≈ 120.0
+    @test example.sold ≈ example.d
+    @test example.returned ≈ [40.0, 20.0, 0.0]
+    @test example.sold + example.returned ≈ fill(example.order, length(example.S))
+    @test all(example.sold .>= 0) && all(example.returned .>= 0)
+    @test example.scenario_profit ≈ [126.0, 165.0, 204.0]
+    @test example.v_SP ≈ dot(example.p, example.scenario_profit)
+
+    # A piecewise-linear profit reaches its maximum at a demand breakpoint;
+    # beyond the largest demand, each additional paper loses c - r dollars.
+    candidates = [0; example.d]
+    expected_profit = [sum(example.p[s] * (
+        example.q * min(order, example.d[s]) +
+        example.r * max(order - example.d[s], 0) - example.c * order
+    ) for s in example.S) for order in candidates]
+    @test example.v_SP ≈ maximum(expected_profit)
+    @test example.v_EEV ≈ 157.0
+    @test example.v_SP ≈ 165.0
+    @test example.v_WS ≈ 170.0
+    @test example.v_SP - example.v_EEV ≈ 8.0
+    @test example.v_WS - example.v_SP ≈ 5.0
+    @test example.v_EEV <= example.v_SP <= example.v_WS
+end
+
+@testset "Stochastic facility location class example" begin
+    example = execute_code_cells(StochasticFacilityLocationExample,
+        joinpath(REPOSITORY_ROOT, "notebooks", "31-Stochastic-Facility-Location.ipynb"))
+    @test termination_status(example.model) == MOI.OPTIMAL
+    @test sum(example.p) ≈ 1.0
+    @test example.open_sites == ["A", "B"]
+    @test value.(example.z) ≈ ones(length(example.I))
+    for s in example.S, j in example.J
+        @test sum(value(example.y[i, j, s]) for i in example.I) ≈ 1.0
+        for i in example.I
+            assignment = value(example.y[i, j, s])
+            @test assignment ≈ round(assignment) atol=1e-8
+            @test -1e-8 <= assignment <= value(example.z[i]) + 1e-8
+        end
+    end
+
+    # Enumerate opening sets and complete assignments independently of JuMP
+    # and the notebook's per-customer minimum-cost helper.
+    enumerated = Dict{Tuple,Vector{Float64}}()
+    for mask in Iterators.product(ntuple(_ -> (false, true), length(example.I))...)
+        sites = [i for i in example.I if mask[i]]
+        isempty(sites) && continue
+        enumerated[Tuple(sites)] = [
+            sum(example.f[i] for i in sites) + minimum(
+                sum(example.c[assignment[j], j, s] for j in example.J)
+                for assignment in Iterators.product(ntuple(_ -> sites, length(example.J))...)
+            ) for s in example.S
+        ]
+    end
+    for (k, plan) in enumerate(example.plans)
+        @test example.scenario_cost[k, :] ≈ enumerated[Tuple(plan)]
+    end
+    @test example.v_SP ≈ minimum(dot(example.p, costs) for costs in values(enumerated))
+    @test example.mean_data_cost ≈ [18.0, 18.0, 24.0]
+    @test example.expected_cost ≈ [18.0, 18.0, 14.0]
+    @test example.plans[example.mean_plan] == [1]
+    @test example.v_EEV ≈ 18.0
+    @test example.v_SP ≈ 14.0
+    @test example.v_WS ≈ 8.0
+    @test example.v_EEV - example.v_SP ≈ 4.0
+    @test example.v_SP - example.v_WS ≈ 6.0
+    @test example.v_WS <= example.v_SP <= example.v_EEV
+end
